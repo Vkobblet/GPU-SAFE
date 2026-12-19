@@ -1,6 +1,6 @@
 # SafeGPU Desk
 
-[English](#english) · [Русский](#русский) · [Development status](DEVELOPMENT_STATE.md)
+[Скачать / Download 0.1.1 Preview](https://github.com/Vkobblet/GPU-SAFE/releases/tag/preview-0.1.1) · [English](#english) · [Русский](#русский) · [Development status](DEVELOPMENT_STATE.md)
 
 ## English
 
