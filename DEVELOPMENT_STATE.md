@@ -34,4 +34,7 @@ Development started in a new local Git repository. The public publication target
 
 ## Release status
 
+- GitHub Actions run [50471540556](https://github.com/Vkobblet/GPU-SAFE/actions/runs/50471540556) passed the dependency audit and both native build jobs for 0.1.1. The Windows runner produced the MSVC package.
+- The manually dispatched preview workflow takes a successful main build run, checks artifact names and hashes, and uses the runner token to attach the packages to a draft prerelease.
+
 0.1.1 is a development preview. The repository is public. The earlier 0.1.0 draft had no uploaded assets because GitHub's upload endpoint rejected the integration credentials. Hardware qualification requires results from the owner's actual RTX 4070 and OS configuration. The tag workflow creates a draft after builds, audit and checksums pass.

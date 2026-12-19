@@ -1,0 +1,94 @@
+name: Prepare preview release
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Run ID of a successful Build and verify workflow on main
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: preview-release
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Identify the verified build
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.build_run }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          workflow_id=$(gh api "repos/$REPO/actions/workflows/ci.yml" --jq .id)
+          sha=$(gh api "repos/$REPO/actions/runs/$RUN_ID" |
+            jq -er --arg repo "$REPO" --argjson workflow "$workflow_id" '
+              select(.workflow_id == $workflow and .head_repository.full_name == $repo
+                and .head_branch == "main" and .event == "push" and .conclusion == "success")
+              | .head_sha | select(test("^[a-f0-9]{40}$"))')
+          version=$(gh api "repos/$REPO/contents/Cargo.toml?ref=$sha" --jq .content |
+            base64 -d | python3 -c 'import sys,tomllib; print(tomllib.loads(sys.stdin.read())["package"]["version"])')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          printf 'sha=%s\nversion=%s\n' "$sha" "$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build_run }}
+          pattern: safegpu-*
+          merge-multiple: true
+          path: release-assets
+      - name: Verify and attach Windows and Linux packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.build_run }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ steps.build.outputs.version }}
+          TARGET_SHA: ${{ steps.build.outputs.sha }}
+        working-directory: release-assets
+        run: |
+          set -euo pipefail
+          product="SafeGPU-Desk-$VERSION"
+          assets=("$product-linux-x64.tar.gz" "$product-windows-x64.exe" "$product-windows-x64.zip")
+          manifests=("$product-linux-x64.sha256" "$product-windows-x64.sha256")
+          for file in "${assets[@]}" "${manifests[@]}"; do
+            test -s "$file"
+          done
+          printf '%s\n' "${assets[@]}" | LC_ALL=C sort > "$RUNNER_TEMP/expected-assets"
+          awk 'NF != 2 || length($1) != 64 || $1 !~ /^[0-9a-f]+$/ { exit 1 } { print $2 }' "${manifests[@]}" |
+            LC_ALL=C sort > "$RUNNER_TEMP/hashed-assets"
+          diff -u "$RUNNER_TEMP/expected-assets" "$RUNNER_TEMP/hashed-assets"
+          sha256sum --check --strict "${manifests[@]}"
+          cat "${manifests[@]}" > SHA256SUMS
+          notes="$RUNNER_TEMP/preview-notes.md"
+          cat > "$notes" <<EOF_NOTES
+          ## Русский
+
+          Предварительный выпуск SafeGPU Desk $VERSION для Windows x64 и Linux x64. Распакуйте архив для вашей системы и запустите приложение.
+
+          Сборки прошли тесты и аудит зависимостей в GitHub Actions. Запуск на пользовательской Windows и работу с физической RTX 4070 ещё предстоит проверить. Бенчмарк выполняется локально после явного подтверждения.
+
+          ## English
+
+          SafeGPU Desk $VERSION preview for Windows x64 and Linux x64. Extract the archive for your platform and launch the app.
+
+          GitHub Actions passed the automated tests and dependency audit. Runtime validation on consumer Windows and a physical RTX 4070 is pending. Benchmarking is local and requires explicit consent.
+
+          [Build and verification](https://github.com/$REPO/actions/runs/$RUN_ID)
+          EOF_NOTES
+          gh release create "preview-$VERSION" "${assets[@]}" SHA256SUMS \
+            --repo "$REPO" --target "$TARGET_SHA" --draft --prerelease \
+            --title "SafeGPU Desk $VERSION Preview" --notes-file "$notes"
