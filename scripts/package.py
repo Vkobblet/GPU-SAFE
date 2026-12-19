@@ -19,8 +19,16 @@ def main():
     root = Path(__file__).resolve().parent.parent
     version = tomllib.loads((root / "Cargo.toml").read_text())["package"]["version"]
     label = f"SafeGPU-Desk-{version}-{args.platform}"
-    files = [("README.md", root / "README.md"), ("LICENSE", root / "LICENSE"),
-             ("THIRD-PARTY-NOTICES.html", args.notices)]
+    documentation = (
+        "README.md",
+        "LICENSE",
+        "CHANGELOG.md",
+        "DEVELOPMENT_STATE.md",
+        "docs/ARCHITECTURE.md",
+        ".github/workflows/ci.yml",
+    )
+    files = [(name, root / name) for name in documentation]
+    files.append(("THIRD-PARTY-NOTICES.html", args.notices))
     # The epaint font assets have licenses distinct from the wrapper crate.
     files.extend((f"font-licenses/{path.name}", path)
                  for path in sorted((root / "docs" / "font-licenses").glob("*.txt")))
