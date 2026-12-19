@@ -5,7 +5,7 @@ edition = "2024"
 rust-version = "1.95"
 license = "Apache-2.0"
 description = "Local NVIDIA GPU monitoring and bounded benchmarking"
-repository = "https://github.com/Vkobblet/SafeGPU-Desk"
+repository = "https://github.com/Vkobblet/GPU-SAFE"
 publish = false
 
 [dependencies]

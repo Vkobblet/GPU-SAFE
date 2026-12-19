@@ -2,7 +2,7 @@
 
 ## Baseline
 
-The selected workspace contained no SafeGPU Desk checkout. GitHub returned 404 for the requested repo and both GitHub GraphQL and REST denied repository creation for the authorized integration. Development started in a new local Git repository with the requested GitHub origin configured. No commits or tags have been sent to GitHub. There is no published release.
+Development started in a new local Git repository. The public publication target is [Vkobblet/GPU-SAFE](https://github.com/Vkobblet/GPU-SAFE).
 
 ## Implemented
 
