@@ -196,8 +196,12 @@ fn run_checked(
             });
         }
         check_cancel()?;
-        if pending.is_some() {
-            if let Some(results) = workload.collect(seed).map_err(driver_error)? {
+        if let Some(sent) = pending {
+            let collected = workload.collect(seed).map_err(driver_error)?;
+            if sent.elapsed() >= MAX_BATCH_TIME {
+                return Err((Reason::BatchTimeout, None));
+            }
+            if let Some(results) = collected {
                 report.results += u64::from(results);
                 pending = None;
                 seed = seed.wrapping_add(1);

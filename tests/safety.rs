@@ -255,3 +255,30 @@ fn only_an_explicitly_missing_optional_sensor_can_be_omitted() {
         Err(Reason::TelemetryLost)
     );
 }
+
+#[test]
+fn stops_if_a_driver_call_returns_a_batch_after_timeout() {
+    struct LateBatch;
+    impl Workload for LateBatch {
+        fn launch(&mut self, seed: u32) -> Result<(), String> {
+            assert_eq!(seed, 0, "a second batch must not be sent");
+            Ok(())
+        }
+        fn collect(&mut self, _: u32) -> Result<Option<u32>, String> {
+            std::thread::sleep(Duration::from_millis(260));
+            Ok(Some(64))
+        }
+    }
+
+    let report = benchmark::run(
+        "mock".into(),
+        Duration::from_secs(1),
+        &AtomicBool::new(false),
+        false,
+        || Ok(nominal()),
+        || Ok(Box::new(LateBatch)),
+        |_| {},
+    );
+    assert_eq!(report.reason, Reason::BatchTimeout);
+    assert_eq!(report.results, 0);
+}

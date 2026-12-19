@@ -36,6 +36,9 @@ pub struct Desk {
 
 impl Desk {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        cc.egui_ctx.set_visuals_of(egui::Theme::Dark, visuals(true));
+        cc.egui_ctx
+            .set_visuals_of(egui::Theme::Light, visuals(false));
         cc.egui_ctx.set_theme(egui::Theme::Dark);
         let history_dir = history::folder();
         let (reports, history_notice) = match history_dir.as_deref().map(history::load) {
@@ -147,7 +150,14 @@ impl Desk {
             ui.label(state);
         });
         if let Some(error) = &status.error {
-            ui.colored_label(ui.visuals().warn_fg_color, error);
+            ui.label(
+                RichText::new(l.t(
+                    "NVIDIA telemetry unavailable",
+                    "Телеметрия NVIDIA недоступна",
+                ))
+                .color(ui.visuals().warn_fg_color),
+            )
+            .on_hover_text(error);
         } else if let Some(sample) = &status.sample
             && let Err(reason) =
                 benchmark::check_sample(sample, status.memory_required, Instant::now())
@@ -191,7 +201,7 @@ impl Desk {
         ui.columns(2, |cols| {
             plot(
                 &mut cols[0],
-                l.t("Temperature · °C", "Температура · °C"),
+                l.t("Core / VRAM · °C", "GPU / память · °C"),
                 status,
                 &[
                     (Color32::from_rgb(212, 124, 54), gpu_temperature),
@@ -370,7 +380,7 @@ impl Desk {
                 ui.end_row();
                 ui.label(l.t(
                     "Gross rate · RUB per MH/s per day",
-                    "Ставка · ₽ за MH/s в день",
+                    "Ставка · руб. за MH/s в день",
                 ));
                 ui.text_edit_singleline(&mut self.rub_rate);
                 ui.end_row();
@@ -389,18 +399,23 @@ impl Desk {
             })
         {
             ui.heading(format!(
-                "{:.2} ₽ {}",
+                "{:.2} {} {}",
                 estimate.monthly_rub,
+                l.t("RUB", "руб."),
                 l.t("/ month gross", "/ месяц до расходов")
             ));
             ui.label(format!(
-                "{} · {:.2} ₽",
+                "{} · {:.2} {}",
                 l.t("Simulated accrual", "Виртуальное начисление"),
-                estimate.simulated_rub
+                estimate.simulated_rub,
+                l.t("RUB", "руб.")
             ));
             ui.label(format!(
                 "{} · {}",
-                l.t("Hashrate for ₽1,000/month", "Хешрейт для 1 000 ₽/месяц"),
+                l.t(
+                    "Hashrate for 1,000 RUB/month",
+                    "Хешрейт для 1 000 руб./месяц"
+                ),
                 estimate
                     .target_mhs
                     .map(|rate| format!("{rate:.3} MH/s"))
@@ -424,6 +439,10 @@ impl Desk {
 }
 
 impl eframe::App for Desk {
+    fn clear_color(&self, theme: &egui::Visuals) -> [f32; 4] {
+        theme.panel_fill.to_normalized_gamma_f32()
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.receive_reports();
         let l = Language(self.russian);
@@ -432,7 +451,17 @@ impl eframe::App for Desk {
         }
         ui.ctx()
             .request_repaint_after(Duration::from_millis(if self.active { 100 } else { 350 }));
-        ui.spacing_mut().item_spacing = egui::vec2(10.0, 8.0);
+        let fill = ui.visuals().panel_fill;
+        egui::Frame::new()
+            .fill(fill)
+            .inner_margin(egui::Margin::symmetric(22, 16))
+            .show(ui, |ui| self.content(ui, l));
+    }
+}
+
+impl Desk {
+    fn content(&mut self, ui: &mut egui::Ui, l: Language) {
+        ui.spacing_mut().item_spacing = egui::vec2(12.0, 10.0);
         ui.horizontal(|ui| {
             ui.label(RichText::new("SafeGPU Desk").size(25.0).strong());
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
@@ -474,6 +503,7 @@ impl eframe::App for Desk {
             }
         });
         ui.separator();
+        ui.add_space(4.0);
         if self.command_error {
             ui.colored_label(
                 ui.visuals().error_fg_color,
@@ -494,6 +524,32 @@ impl eframe::App for Desk {
                 Page::Simulation => self.simulation(ui),
             });
     }
+}
+
+fn visuals(dark: bool) -> egui::Visuals {
+    let (mut style, background, surface, border, selection) = if dark {
+        (
+            egui::Visuals::dark(),
+            Color32::from_rgb(15, 23, 35),
+            Color32::from_rgb(23, 34, 50),
+            Color32::from_rgb(54, 72, 90),
+            Color32::from_rgb(22, 86, 124),
+        )
+    } else {
+        (
+            egui::Visuals::light(),
+            Color32::from_rgb(237, 243, 250),
+            Color32::from_rgb(251, 253, 255),
+            Color32::from_rgb(186, 202, 219),
+            Color32::from_rgb(174, 218, 243),
+        )
+    };
+    style.panel_fill = background;
+    style.window_fill = surface;
+    style.widgets.noninteractive.bg_fill = surface;
+    style.widgets.noninteractive.bg_stroke = Stroke::new(1.0, border);
+    style.selection.bg_fill = selection;
+    style
 }
 
 #[derive(Clone, Copy)]
@@ -539,15 +595,17 @@ fn efficiency(l: Language, report: &Report) -> String {
 }
 
 fn metric(ui: &mut egui::Ui, title: &str, value: Option<String>) {
-    egui::Frame::group(ui.style()).show(ui, |ui| {
-        ui.set_min_width(ui.available_width());
-        ui.label(RichText::new(title).weak());
-        ui.label(
-            RichText::new(value.unwrap_or_else(|| "—".to_owned()))
-                .size(22.0)
-                .strong(),
-        );
-    });
+    egui::Frame::group(ui.style())
+        .fill(ui.visuals().widgets.noninteractive.bg_fill)
+        .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.label(RichText::new(title).weak());
+            ui.label(
+                RichText::new(value.unwrap_or_else(|| "—".to_owned()))
+                    .size(22.0)
+                    .strong(),
+            );
+        });
 }
 
 type Series = (Color32, fn(&Sample, f64) -> Option<f64>);
@@ -569,50 +627,57 @@ fn throughput(_: &Sample, rate: f64) -> Option<f64> {
 }
 
 fn plot(ui: &mut egui::Ui, title: &str, status: &Status, series: &[Series], max: f64) {
-    egui::Frame::group(ui.style()).show(ui, |ui| {
-        ui.horizontal(|ui| {
-            ui.label(title);
-            for (color, _) in series {
-                ui.colored_label(*color, "━");
+    egui::Frame::group(ui.style())
+        .fill(ui.visuals().widgets.noninteractive.bg_fill)
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(title);
+                for (color, _) in series {
+                    let (mark, painter) =
+                        ui.allocate_painter(egui::vec2(12.0, 10.0), egui::Sense::hover());
+                    painter.line_segment(
+                        [mark.rect.left_center(), mark.rect.right_center()],
+                        Stroke::new(2.0, *color),
+                    );
+                }
+            });
+            let (rect, painter) =
+                ui.allocate_painter(egui::vec2(ui.available_width(), 58.0), egui::Sense::hover());
+            let rect = rect.rect.shrink(2.0);
+            let grid = Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color);
+            for fraction in [0.0, 0.5, 1.0] {
+                let y = rect.bottom() - rect.height() * fraction;
+                painter.line_segment(
+                    [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
+                    grid,
+                );
+            }
+            let Some((latest, _)) = status.trace.back() else {
+                return;
+            };
+            for (color, value) in series {
+                let mut last = None;
+                for (sample, rate) in &status.trace {
+                    let age = latest
+                        .started
+                        .saturating_duration_since(sample.started)
+                        .as_secs_f32();
+                    if age > 30.0 {
+                        continue;
+                    }
+                    let point = value(sample, *rate).map(|v| {
+                        egui::pos2(
+                            rect.right() - age / 30.0 * rect.width(),
+                            rect.bottom() - (v / max).clamp(0.0, 1.0) as f32 * rect.height(),
+                        )
+                    });
+                    if let (Some((previous, previous_age)), Some(point)) = (last, point)
+                        && previous_age - age <= 0.8
+                    {
+                        painter.line_segment([previous, point], Stroke::new(2.0, *color));
+                    }
+                    last = point.map(|point| (point, age));
+                }
             }
         });
-        let (rect, painter) =
-            ui.allocate_painter(egui::vec2(ui.available_width(), 58.0), egui::Sense::hover());
-        let rect = rect.rect.shrink(2.0);
-        let grid = Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color);
-        for fraction in [0.0, 0.5, 1.0] {
-            let y = rect.bottom() - rect.height() * fraction;
-            painter.line_segment(
-                [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
-                grid,
-            );
-        }
-        let Some((latest, _)) = status.trace.back() else {
-            return;
-        };
-        for (color, value) in series {
-            let mut last = None;
-            for (sample, rate) in &status.trace {
-                let age = latest
-                    .started
-                    .saturating_duration_since(sample.started)
-                    .as_secs_f32();
-                if age > 30.0 {
-                    continue;
-                }
-                let point = value(sample, *rate).map(|v| {
-                    egui::pos2(
-                        rect.right() - age / 30.0 * rect.width(),
-                        rect.bottom() - (v / max).clamp(0.0, 1.0) as f32 * rect.height(),
-                    )
-                });
-                if let (Some((previous, previous_age)), Some(point)) = (last, point)
-                    && previous_age - age <= 0.8
-                {
-                    painter.line_segment([previous, point], Stroke::new(2.0, *color));
-                }
-                last = point.map(|point| (point, age));
-            }
-        }
-    });
 }

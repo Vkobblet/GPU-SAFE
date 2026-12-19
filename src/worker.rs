@@ -46,6 +46,7 @@ impl Worker {
         let shared = Arc::clone(&status);
         let stopping = Arc::clone(&cancel);
         std::thread::spawn(move || {
+            let mut observed_memory = HashSet::new();
             loop {
                 match monitor::open().and_then(|nvml| {
                     let adapters = monitor::adapters(&nvml).map_err(|e| e.to_string())?;
@@ -59,7 +60,15 @@ impl Worker {
                             adapters: adapters.clone(),
                             ..Status::default()
                         };
-                        if monitor_loop(&nvml, &adapters, &shared, &stopping, &inbox, &reports) {
+                        if monitor_loop(
+                            &nvml,
+                            &adapters,
+                            &shared,
+                            &stopping,
+                            &inbox,
+                            &reports,
+                            &mut observed_memory,
+                        ) {
                             continue;
                         }
                         return;
@@ -102,20 +111,20 @@ fn monitor_loop(
     cancel: &AtomicBool,
     commands: &mpsc::Receiver<Command>,
     reports: &mpsc::Sender<Report>,
+    observed_memory: &mut HashSet<String>,
 ) -> bool {
     let mut selected = 0;
-    let mut observed_memory = HashSet::new();
     loop {
         let adapter = &adapters[selected];
         let device = nvml.device_by_uuid(adapter.uuid.as_str());
         let read = || monitor::sample(device.as_ref().map_err(|e| e.to_string())?);
         match read() {
             Ok(sample) => {
-                if sample.memory_c.is_some() {
-                    observed_memory.insert(selected);
+                if sample.memory_c.is_some() && !observed_memory.contains(&adapter.uuid) {
+                    observed_memory.insert(adapter.uuid.clone());
                 }
                 let mut status = shared.lock().unwrap();
-                status.memory_required = observed_memory.contains(&selected);
+                status.memory_required = observed_memory.contains(&adapter.uuid);
                 status.error = None;
                 record(&mut status, &sample);
             }
@@ -136,13 +145,18 @@ fn monitor_loop(
                 status.seconds = 0.0;
             }
             Ok(Command::Run { uuid, seconds }) => {
+                {
+                    let mut status = shared.lock().unwrap();
+                    status.seconds = 0.0;
+                    status.rate = 0.0;
+                }
                 let report = benchmark::run(
                     adapter.name.clone(),
                     Duration::from_secs(
                         seconds.clamp(benchmark::MIN_SECONDS, benchmark::MAX_SECONDS),
                     ),
                     cancel,
-                    observed_memory.contains(&selected),
+                    observed_memory.contains(&adapter.uuid),
                     read,
                     || {
                         if uuid != adapter.uuid {
@@ -154,9 +168,12 @@ fn monitor_loop(
                         let mut status = shared.lock().unwrap();
                         match event {
                             Update::Telemetry(sample) => {
-                                if sample.memory_c.is_some() {
-                                    observed_memory.insert(selected);
+                                if sample.memory_c.is_some()
+                                    && !observed_memory.contains(&adapter.uuid)
+                                {
+                                    observed_memory.insert(adapter.uuid.clone());
                                 }
+                                status.memory_required = observed_memory.contains(&adapter.uuid);
                                 record(&mut status, sample);
                             }
                             Update::Performance { seconds, rate } => {
@@ -169,6 +186,7 @@ fn monitor_loop(
                         }
                     },
                 );
+                shared.lock().unwrap().rate = 0.0;
                 if reports.send(report).is_err() {
                     return false;
                 }
