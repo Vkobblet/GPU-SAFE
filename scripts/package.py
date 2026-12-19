@@ -58,7 +58,7 @@ def main():
         with asset.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
         checksums.append(f"{digest}  {asset.name}\n")
-    (args.out / f"{label}.sha256").write_text("".join(checksums), encoding="utf-8")
+    (args.out / f"{label}.sha256").write_text("".join(checksums), encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":
