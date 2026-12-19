@@ -12,6 +12,13 @@ Development started in a new local Git repository. The public publication target
 - Pinned GitHub Actions for Linux x86-64 and Windows x64, security audit, build artifacts and draft release workflow.
 - Public upstream review with file and license boundaries in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+## 0.1.1 interface preview
+
+- Monitor, CUDA test, history, and simulator have separate screens. A running test has a persistent stop control and progress across the app.
+- Appearance preferences persist locally. Russian and dark mode are the defaults.
+- On Linux/X11 with Mesa software rendering, verified both languages and theme changes, the disabled CUDA launch without NVML, switching between all four screens, a CSV exported by the GUI from an isolated test record, and a 3,000 RUB scenario in the simulator.
+- Twelve automated tests passed on Linux, including the two new UI-state tests. Formatting, Clippy and RustSec audit passed.
+
 ## Verification
 
 - Rust 1.100.1 on Linux. Formatting and Clippy passed with warnings denied. Ten automated tests passed, including seven controller tests covering overheat, unavailable and stale telemetry, power limit, user cancellation, CUDA failures, timeout, and late driver responses.
@@ -22,9 +29,9 @@ Development started in a new local Git repository. The public publication target
 - RustSec cargo-audit 0.23.0 scanned the locked 312-package graph with the advisory database at revision `5b2b7853b`. No findings were reported when treating warnings as errors.
 - Linux x86-64 and Windows x64 optimized previews are available as local archives with dependency notices and SHA-256 checksums. The Linux build requires glibc symbols up to 2.35. Windows was cross-compiled with GNU MinGW-w64 and its PE32+ GUI headers and system DLL imports inspected. It was not executed under Windows.
 - The standalone CPU comparison on the cloud computer with the package builds idle reported 5.39 million results/s with one worker and 10.11 million results/s with two workers (median of five). Both produced the same checksum. This comparison does not measure a GPU or the target i7-14700KF.
-- The release workflow was checked locally with actionlint. GitHub Actions have not run for this project.
+- The release workflow was checked locally with actionlint. GitHub Actions runs are available in the public repository.
 - Physical RTX 4070, native Windows 11 25H2, Windows 10 and Linux Wayland sessions still require validation. Driver hangs and in-flight work depend on OS recovery and hardware scheduling.
 
 ## Release status
 
-0.1.0 is a development preview. GitHub publication requires the repository to exist and allow this integration to write to it. Hardware qualification requires results from the owner's actual RTX 4070 and OS configuration. The tag workflow creates a draft after builds, audit and checksums pass.
+0.1.1 is a development preview. The repository is public. The earlier 0.1.0 draft had no uploaded assets because GitHub's upload endpoint rejected the integration credentials. Hardware qualification requires results from the owner's actual RTX 4070 and OS configuration. The tag workflow creates a draft after builds, audit and checksums pass.

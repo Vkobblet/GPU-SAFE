@@ -9,7 +9,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
     mpsc,
 };
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 pub enum Command {
     Select(usize),
@@ -204,11 +204,4 @@ fn record(status: &mut Status, sample: &Sample) {
         status.trace.pop_front();
     }
     status.trace.push_back((sample.clone(), status.rate));
-}
-
-pub fn available(status: &Status) -> bool {
-    status.error.is_none()
-        && status.sample.as_ref().is_some_and(|sample| {
-            benchmark::check_sample(sample, status.memory_required, Instant::now()).is_ok()
-        })
 }
